@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> 관악기 정밀 설계 시뮬레이터</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #64748b;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 { color: var(--primary); margin-bottom: 5px; }
+        p.subtitle { color: var(--secondary); margin-top: 0; }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        .card {
+            background: var(--card);
+            padding: 24px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        label { font-weight: 600; font-size: 0.9rem; }
+        input[type="range"] { width: 100%; cursor: pointer; }
+        
+        .value-display {
+            font-family: monospace;
+            color: var(--primary);
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        .toggle-container {
+            display: flex;
+            background: #e2e8f0;
+            padding: 4px;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+
+        .toggle-btn {
+            flex: 1;
+            border: none;
+            padding: 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            background: transparent;
+        }
+
+        .toggle-btn.active {
+            background: var(--primary);
+            color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        select {
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            font-size: 1rem;
+        }
+
+        /* 캔버스 정렬 */
+        .visualizer-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center; 
+            justify-content: center;
+            overflow: hidden;
+            width: 100%;
+        }
+
+        canvas {
+            width: 100%;
+            max-width: 800px;
+            height: 240px; 
+            background: #f1f5f9;
+            border-radius: 12px;
+            margin-bottom: 10px;
+        }
+
+        .wave-info {
+            font-size: 0.95rem;
+            color: var(--secondary);
+            font-weight: 600;
+            text-align: center;
+            width: 100%;
+        }
+
+        .results {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .result-item {
+            background: #f1f5f9;
+            padding: 15px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .result-label { font-size: 0.8rem; color: var(--secondary); display: block; }
+        .result-value { font-size: 1.25rem; font-weight: 800; color: var(--text); }
+        .result-formula { font-size: 0.7rem; color: var(--primary); display: block; margin-top: 4px; }
+
+        .final-result {
+            grid-column: 1 / -1;
+            background: #dbeafe;
+            border: 2px solid var(--primary);
+        }
+
+        .final-result .result-value { color: var(--primary); font-size: 1.8rem; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>🎹 관악기 설계 시뮬레이터</h1>
+        <p class="subtitle">물리 법칙과 데이터로 만드는 정밀한 음계</p>
+    </header>
+
+    <div class="main-grid">
+        <div class="card">
+            <div class="controls">
+                <div class="control-group">
+                    <label>관의 종류</label>
+                    <div class="toggle-container">
+                        <button id="btnOpen" class="toggle-btn active" onclick="setPipe('open')">양단 개관 (빨대)</button>
+                        <button id="btnClose" class="toggle-btn" onclick="setPipe('closed')">일단 폐관 (팬플룻)</button>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label>현재 온도 (t): <span id="tempVal" class="value-display">20.0</span>°C</label>
+                    <input type="range" id="tempInput" min="-10" max="40" step="0.1" value="20">
+                </div>
+
+                <div class="control-group">
+                    <label>파이프 지름 (D): <span id="diaVal" class="value-display">1.5</span>cm</label>
+                    <input type="range" id="diaInput" min="0.5" max="5.0" step="0.1" value="1.5">
+                </div>
+
+                <div class="control-group">
+                    <label>목표 음계 선택 (C4 ~ C7)</label>
+                    <select id="noteInput"></select>
+                </div>
+            </div>
+        </div>
+
+        <div class="card visualizer-container">
+            <canvas id="waveCanvas"></canvas>
+            <div id="waveDesc" class="wave-info">압력 파동: 양 끝이 '마디', 가운데가 '배' (파장의 1/2)</div>
+        </div>
+
+        <div class="card">
+            <div class="results">
+                <div class="result-item">
+                    <span class="result-label">소리의 속도 (v)</span>
+                    <span id="resV" class="result-value">343.50</span> <small>m/s</small>
+                    <span class="result-formula">331.5 + 0.6t</span>
+                </div>
+                <div class="result-item">
+                    <span class="result-label">목표 주파수 (f)</span>
+                    <span id="resF" class="result-value">261.63</span> <small>Hz</small>
+                </div>
+                <div class="result-item">
+                    <span class="result-label">이론적 유효 길이 (L_eff)</span>
+                    <span id="resEffL" class="result-value">65.64</span> <small>cm</small>
+                    <span id="formulaEff" class="result-formula">v / (2f) * 100</span>
+                </div>
+                <div class="result-item">
+                    <span class="result-label">관끝 보정값 (c)</span>
+                    <span id="resCorr" class="result-value">0.90</span> <small>cm</small>
+                    <span id="formulaCorr" class="result-formula">0.6 * D</span>
+                </div>
+                <div class="result-item final-result">
+                    <span class="result-label">실제 잘라야 할 파이프 길이 (L_actual)</span>
+                    <span id="resFinalL" class="result-value">64.74</span> <small>cm</small>
+                    <span class="result-formula">L_eff - 관끝 보정값</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let pipeType = 'open';
+    const notes = [];
+    const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+    let time = 0;
+    let animationId;
+    let currentEffL = 0;
+    let currentFinalL = 0;
+    let currentD = 0;
+
+    function initNotes() {
+        const select = document.getElementById('noteInput');
+        for (let octave = 4; octave <= 7; octave++) {
+            for (let i = 0; i < 12; i++) {
+                const midi = octave * 12 + i + 12;
+                const freq = 440 * Math.pow(2, (midi - 69) / 12);
+                const name = `${noteNames[i]}${octave}`;
+                notes.push({ name, freq });
+                const opt = document.createElement('option');
+                opt.value = freq;
+                opt.textContent = `${name} (${freq.toFixed(2)} Hz)`;
+                select.appendChild(opt);
+            }
+        }
+    }
+
+    function setPipe(type) {
+        pipeType = type;
+        document.getElementById('btnOpen').classList.toggle('active', type === 'open');
+        document.getElementById('btnClose').classList.toggle('active', type === 'closed');
+        update();
+    }
+
+    function update() {
+        const t = parseFloat(document.getElementById('tempInput').value);
+        const D = parseFloat(document.getElementById('diaInput').value);
+        const f = parseFloat(document.getElementById('noteInput').value);
+
+        document.getElementById('tempVal').textContent = t.toFixed(1);
+        document.getElementById('diaVal').textContent = D.toFixed(1);
+
+        const v = 331.5 + 0.6 * t;
+        let effL, correction, waveDescText, formulaEffText, formulaCorrText;
+        
+        if (pipeType === 'open') {
+            effL = (v / (2 * f)) * 100;
+            correction = 0.6 * D;
+            waveDescText = "🔊 [압력 파동] 양 끝이 대기압과 같은 '마디', 가운데가 '배' 형태 (파장의 1/2)";
+            formulaEffText = "v / (2f) * 100";
+            formulaCorrText = "0.6 × D (양쪽 입구 보정)";
+        } else {
+            effL = (v / (4 * f)) * 100;
+            correction = 0.3 * D;
+            waveDescText = "🔊 [압력 파동] 열린 입구가 '마디', 막힌 벽면이 강하게 부딪히는 '배' 형태 (파장의 1/4)";
+            formulaEffText = "v / (4f) * 100";
+            formulaCorrText = "0.3 × D (한쪽 입구 보정)";
+        }
+
+        const finalL = effL - correction;
+
+        document.getElementById('resV').textContent = v.toFixed(2);
+        document.getElementById('resF').textContent = f.toFixed(2);
+        document.getElementById('resEffL').textContent = effL.toFixed(2);
+        document.getElementById('resCorr').textContent = correction.toFixed(2);
+        document.getElementById('resFinalL').textContent = finalL.toFixed(2);
+        document.getElementById('waveDesc').textContent = waveDescText;
+        document.getElementById('formulaEff').textContent = formulaEffText;
+        document.getElementById('formulaCorr').textContent = formulaCorrText;
+
+        currentEffL = effL;
+        currentFinalL = finalL;
+        currentD = D;
+    }
+
+    function animateWave() {
+        const canvas = document.getElementById('waveCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.scale(dpr, dpr);
+        
+        const w = rect.width;
+        const h = rect.height;
+        
+        ctx.clearRect(0, 0, w, h);
+        
+        const cw = w / 2;
+        const ch = h / 2;
+        
+        // 시각적 고정 너비
+        const pipeW = 400; 
+        const pipeH = currentD * 20; 
+        const scale = pipeW / currentFinalL; 
+        
+        // ★ 수정된 부분: 파이프 시작 X 좌표를 화면 정중앙을 기준으로 완벽하게 재계산 ★
+        const xStart = cw - (pipeW / 2);
+        const yStart = ch - (pipeH / 2);
+
+        // 관끝 보정량(픽셀) = 0.3D * scale (한쪽 입구당)
+        const extPx = (0.3 * currentD) * scale; 
+
+        // 파동이 실제 계산되는 유효 길이(Effective Length) 범위
+        const waveStartX = xStart - extPx; 
+        const waveEndX = (pipeType === 'open') ? (xStart + pipeW + extPx) : (xStart + pipeW);
+        const effW = waveEndX - waveStartX;
+
+        // 1. 유효 길이 경계선 (빨간 점선)
+        ctx.strokeStyle = '#ef4444';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(waveStartX, ch - pipeH - 25);
+        ctx.lineTo(waveStartX, ch + pipeH + 25);
+        if (pipeType === 'open') {
+            ctx.moveTo(waveEndX, ch - pipeH - 25);
+            ctx.lineTo(waveEndX, ch + pipeH + 25);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 2. 파이프 그리기 (회색 상자)
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(xStart, yStart, pipeW, pipeH);
+        
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(xStart, yStart);
+        ctx.lineTo(xStart + pipeW, yStart);
+        if(pipeType === 'closed') {
+            ctx.lineTo(xStart + pipeW, yStart + pipeH); // 막힌 벽
+        } else {
+            ctx.moveTo(xStart + pipeW, yStart + pipeH); // 뚫린 벽
+        }
+        ctx.lineTo(xStart, yStart + pipeH);
+        ctx.stroke();
+
+        // 3. 파동 그리기 (진폭 제한하여 세로 밖으로 안 나가게 함)
+        time += 0.05; 
+        const amplitudeModulator = Math.cos(time); 
+        
+        ctx.fillStyle = `rgba(37, 99, 235, ${0.15 + Math.abs(amplitudeModulator) * 0.1})`; 
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 3;
+
+        const maxAmplitude = pipeH * 0.45;
+
+        ctx.beginPath();
+        ctx.moveTo(waveStartX, ch);
+        
+        // 윗부분 사인파
+        for (let x = waveStartX; x <= waveEndX; x++) {
+            let ratio = (x - waveStartX) / effW; 
+            let yOffset;
+            if (pipeType === 'open') {
+                yOffset = Math.sin(ratio * Math.PI) * maxAmplitude * amplitudeModulator;
+            } else {
+                yOffset = Math.sin(ratio * Math.PI / 2) * maxAmplitude * amplitudeModulator;
+            }
+            ctx.lineTo(x, ch - yOffset);
+        }
+        
+        // 아랫부분 사인파
+        for (let x = waveEndX; x >= waveStartX; x--) {
+            let ratio = (x - waveStartX) / effW; 
+            let yOffset;
+            if (pipeType === 'open') {
+                yOffset = Math.sin(ratio * Math.PI) * maxAmplitude * amplitudeModulator;
+            } else {
+                yOffset = Math.sin(ratio * Math.PI / 2) * maxAmplitude * amplitudeModulator;
+            }
+            ctx.lineTo(x, ch + yOffset);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 4. 텍스트 라벨
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 13px Pretendard, sans-serif';
+        ctx.textAlign = 'center';
+        
+        ctx.fillText('유효 길이', waveStartX, ch - pipeH - 35);
+        ctx.fillText('(파장 끝)', waveStartX, ch - pipeH - 20);
+        if (pipeType === 'open') {
+            ctx.fillText('유효 길이', waveEndX, ch - pipeH - 35);
+            ctx.fillText('(파장 끝)', waveEndX, ch - pipeH - 20);
+        }
+        
+        ctx.fillStyle = '#334155';
+        ctx.fillText('실제 파이프 입구', xStart, ch + pipeH + 25);
+        if (pipeType === 'open') {
+            ctx.fillText('실제 파이프 입구', xStart + pipeW, ch + pipeH + 25);
+        }
+
+        animationId = requestAnimationFrame(animateWave);
+    }
+
+    initNotes();
+    document.getElementById('tempInput').addEventListener('input', update);
+    document.getElementById('diaInput').addEventListener('input', update);
+    document.getElementById('noteInput').addEventListener('change', update);
+    
+    window.addEventListener('resize', () => {
+        update();
+    });
+
+    update();
+    animateWave();
+
+</script>
+</body>
+</html>
